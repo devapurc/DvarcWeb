@@ -4,7 +4,6 @@
 
   var OS_INFO = {
     windows: { label: "Windows", icon: "windows" },
-    macos: { label: "macOS", icon: "apple" },
     linux: { label: "Linux", icon: "linux" },
   };
 
@@ -22,9 +21,7 @@
     if (platform.indexOf("win") !== -1) {
       return "windows";
     }
-    if (platform.indexOf("mac") !== -1 || platform.indexOf("darwin") !== -1) {
-      return "macos";
-    }
+    if (platform.indexOf("mac") !== -1 || platform.indexOf("darwin") !== -1) return "unsupported";
     if (platform.indexOf("linux") !== -1 || platform.indexOf("x11") !== -1) {
       return "linux";
     }
@@ -46,11 +43,6 @@
       if (name.endsWith(".zip")) score += 3;
       if (has("installer")) score += 2;
       if (has("portable")) score += 1;
-    } else if (os === "macos") {
-      if (has("macos") || has("mac-") || has("darwin")) score += 4;
-      if (name.endsWith(".dmg")) score += 10;
-      if (name.endsWith(".zip")) score += 3;
-      if (has("arm64") || has("universal")) score += 1;
     } else {
       if (has("linux")) score += 4;
       if (name.endsWith(".appimage")) score += 10;
@@ -63,10 +55,18 @@
     return score;
   }
 
+  function isMacAsset(asset) {
+    var name = (asset.name || "").toLowerCase();
+    return name.indexOf("macos") !== -1 || name.indexOf("darwin") !== -1 || name.endsWith(".dmg");
+  }
+
   function pickAsset(assets, os) {
     var best = null;
     var bestScore = 0;
     (assets || []).forEach(function (asset) {
+      if (isMacAsset(asset)) {
+        return;
+      }
       var score = scoreAsset(asset, os);
       if (score > bestScore) {
         best = asset;
@@ -279,7 +279,9 @@
     var list = document.getElementById("asset-list");
     if (details && list) {
       list.textContent = "";
-      var assets = release.assets || [];
+      var assets = (release.assets || []).filter(function (item) {
+        return !isMacAsset(item);
+      });
       details.hidden = assets.length === 0;
       assets.forEach(function (item) {
         var li = document.createElement("li");
@@ -349,6 +351,22 @@
     root.appendChild(card);
   }
 
+  function renderUnsupported(root) {
+    root.textContent = "";
+    var card = document.createElement("div");
+    card.className = "download-card";
+
+    var title = document.createElement("h2");
+    title.textContent = "Dvarc Launcher no está disponible para macOS";
+    card.appendChild(title);
+
+    var message = document.createElement("p");
+    message.className = "text-muted";
+    message.textContent = "Actualmente solo ofrecemos versiones oficiales para Windows y Linux.";
+    card.appendChild(message);
+    root.appendChild(card);
+  }
+
   function renderError(root, message) {
     root.textContent = "";
     var box = document.createElement("div");
@@ -395,6 +413,17 @@
       }
 
       var os = detectOs();
+      if (os === "unsupported") {
+        if (status) {
+          status.textContent = "Sistema operativo no compatible.";
+        }
+        var tabs = document.getElementById("os-tabs");
+        if (tabs) {
+          tabs.textContent = "";
+        }
+        renderUnsupported(root);
+        return;
+      }
       var handleOsChange = function (next) {
         os = next;
         renderRelease(root, release, os, handleOsChange);
